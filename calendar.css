@@ -44,22 +44,29 @@ h1 { font-size: var(--size); font-weight: 400; letter-spacing: -.055em; line-hei
 #view { height: 44px; }
 #add { padding-left: 17px; }
 #calendar {
-  display: grid;
-  grid-template-rows: repeat(3, minmax(max(calc(var(--number) * 2.12), calc(var(--number) + var(--dot) * 2.7 + 16px)), 1fr)) calc(var(--number) * 1.9);
-  margin-top: var(--month-gap);
-  flex: 1;
+  --number:clamp(36px, min(5vw, 6.65svh), 98px);
+  --dot:clamp(19px, calc(var(--number) * .4), 32px);
+  --slot:calc(var(--number) * 1.06);
+  --step:calc((100% - var(--slot)) / 6);
+  --week-height:calc(var(--number) + var(--dot)*2.68 + 4px);
+  display:grid;
+  grid-template-rows:auto repeat(var(--rows), minmax(var(--week-height),1fr));
+  margin-top:clamp(16px, 2.8svh, 44px);
+  flex:1;
 }
-.week {
-  --slot: calc(var(--number) * 1.04);
-  --step: calc((100% - var(--slot)) / (var(--cols) - 1));
-  position: relative;
-
+#calendar.six { --number:clamp(34px, min(4.8vw, 5.5svh), 88px); }
+.week { position:relative; }
+.weekdays {
+  display:flex; justify-content:space-between;
+  font-size:clamp(16px,calc(var(--number)*.34),30px); line-height:1.2;
+  margin-bottom:clamp(10px,1.6svh,22px);
 }
+.weekdays span { width:var(--slot); text-align:center; }
 .day {
   position: absolute; inset: 0 auto auto calc(var(--col) * var(--step));
   font-size: var(--number); line-height: 1; letter-spacing: -.065em;
   font-weight: 400; font-variant-numeric: tabular-nums;
-  text-indent: -.04em; color: #000; min-width: var(--slot); justify-content: flex-start;
+  text-indent: -.04em; color: #000; width: var(--slot); justify-content: center;
 }
 .day::before { content: ''; position: absolute; inset: -.09em -.15em -.22em -.12em; }
 .day.picking { text-decoration: underline; text-decoration-thickness: .047em; text-underline-offset: .072em; }
@@ -70,9 +77,9 @@ h1 { font-size: var(--size); font-weight: 400; letter-spacing: -.055em; line-hei
   justify-content: center; text-indent: -.065em;
   box-shadow: -.08em 0 #000, .08em 0 #000;
 }
-.more { position: absolute; left: calc(var(--col) * var(--step)); top: calc(var(--number) + var(--dot) * 2.7);
+.more { position: absolute; left: calc(var(--col) * var(--step)); top: 0; margin-left: calc(var(--slot) + 5px);
   font-size: clamp(12px, calc(var(--number) * .27), 19px); font-weight: 500; line-height: 1.1; }
-.week:last-child { min-height: calc(var(--number) + var(--lanes) * var(--dot) * 1.34); }
+
 
 #profile { height: 40px; }
 #profile span { overflow: hidden; text-overflow: ellipsis; max-width: 13vw; }
@@ -92,13 +99,13 @@ h1 { font-size: var(--size); font-weight: 400; letter-spacing: -.055em; line-hei
 .mark {
   position: absolute;
   top: calc(var(--number) + var(--lane) * var(--dot) * 1.34 + var(--dot) * .22);
-  left: calc(var(--col) * var(--step) + var(--index, 0) * var(--dot) * 1.3);
+  left: calc(var(--col) * var(--step) + var(--index, 0) * var(--dot) * 1.15 + var(--inset,0px));
   height: var(--dot); width: var(--dot);
   border-radius: 100px; background: var(--color); justify-content: flex-start;
   transition: box-shadow .12s;
 }
 .mark::after { content: ''; position: absolute; inset: calc(var(--dot) * -.15); }
-.mark.range { width: calc(var(--span) * var(--step) + var(--number) * var(--tail)); }
+.mark.range { width: calc(var(--span) * var(--step) + var(--slot) * var(--tail)); }
 .completed { background: color-mix(in srgb, var(--color, #999) 24%, white); color: #181818; }
 .completed svg { width: var(--dot); height: 80%; stroke-width: 2.35; }
 .filters { margin-top: 16px; gap: 25px; align-self: flex-end; font-size: 15px; font-weight: 500; }
@@ -110,7 +117,7 @@ h1 { font-size: var(--size); font-weight: 400; letter-spacing: -.055em; line-hei
 .dots i:first-child { background: #ff210e; }
 .dots i + i { margin-left: -5px; background: #dfff00; }
 .dots i:last-child { background: #143bff; }
-#calendar:not([hidden]) ~ .filters { position: relative; bottom: 0; margin-top: -40px; }
+#calendar:not([hidden]) ~ .filters { margin-top: 0; }
 .filters:has([aria-pressed=true]) [aria-pressed=true] { text-decoration: underline; text-underline-offset: 5px; }
 .swatch { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .swatch svg { width: 100%; height: 90%; }
@@ -189,10 +196,14 @@ fieldset, legend { border: 0; padding: 0; min-width: 0; }
   :root { --month-gap: 5svh; }
   #notice { bottom: 78px; }
 
-  #calendar {
-    grid-template-rows: repeat(6, minmax(max(calc(var(--number) * 2.23), calc(var(--number) + var(--dot) * 2.7 + 14px)), 1fr)) calc(var(--number) + var(--dot) * 2.6);
+  #calendar, #calendar.six {
+    --number:clamp(26px,min(8.6vw,5.5svh),44px);
+    --dot:clamp(14px,4.2vw,18px);
+    --week-height:calc(var(--number) + var(--dot)*2.72 + 16px);
+    margin-top:4svh;
   }
-  #calendar:not([hidden]) ~ .filters { position: static; margin-top: 18px; }
+  .more { top:calc(var(--number) + var(--dot)*2.67); margin-left:0; width:var(--slot); font-size:12px; }
+  .weekdays { margin-bottom:2svh; }
   #agenda .task { gap: 14px; }
   #agenda small { font-size: 14px; }
   dialog { padding: 19px; }
@@ -203,13 +214,15 @@ fieldset, legend { border: 0; padding: 0; min-width: 0; }
 
 /* Continuous corners for schedule strips and controls */
 .mark.range {
-  color: var(--text); padding-inline: calc(var(--dot) * .44); gap: 2px;
+  color: var(--text); padding-inline: calc(var(--dot) * .49); gap: 2px; justify-content:center;
   border-radius: calc(var(--dot) * .72) / 50%;
   corner-shape: superellipse(1.28);
 }
 .bar-title { pointer-events: none; text-overflow: ellipsis; overflow: hidden; line-height: 1.16;
-  font-size: clamp(11px, calc(var(--dot) * .62), 17px); letter-spacing: -.025em; }
+  font-size: clamp(10px, calc(var(--dot) * .54), 16px); letter-spacing: -.025em;
+  transform:translateY(-.055em); }
 .mark.completed.range svg { width: calc(var(--dot) * .68); }
+.mark.range.fragment { padding-inline:calc(var(--dot)*.32); }
 .mark.completed.range .bar-title { text-decoration: line-through; }
 .mark.movable { touch-action: none; cursor: grab; }
 .mark.holding { z-index: 5; opacity: .83; cursor: grabbing; will-change: transform; }
@@ -394,3 +407,74 @@ textarea.field { max-height: 28svh; }
   #credentials input, .avatar-edit .field {font-size:15px;}
 }
 @media(max-width:360px){:root{--size:7.8vw;} .actions{gap:2px;} .today-btn{padding:0 4px;} #spectrum{width:24px;height:26px;} #use-rgb{font-size:12px;} }
+
+.mark:not(.range) { --inset: calc((var(--slot) - var(--dot)*(var(--dots)*1.15 - .15))/2); }
+.mark.range .grip {
+  position:absolute; top:-12%; height:124%; width:min(28%,max(12px,var(--dot)*.65));
+  cursor:ew-resize; touch-action:none; z-index:1;
+}
+.grip.start { left:-2px; }
+.grip.end { right:-2px; }
+.movable.range:hover .grip::before {
+  content:''; position:absolute; height:40%; top:30%; left:50%; width:1px;
+  background:currentColor; opacity:.55;
+}
+.resizing { opacity:0; }
+.preview-range { z-index:3; pointer-events:none; box-shadow:0 0 0 1px var(--ink); }
+#bar-menu { position:fixed; margin:0; padding:5px; width:148px; border-radius:15px; box-shadow:0 4px 20px #0001; }
+#bar-menu::backdrop { background:transparent; }
+#bar-menu button { display:flex; justify-content:flex-start; width:100%; height:40px; padding:0 12px; border-radius:10px; font-size:15px; }
+#bar-menu button:hover, #bar-menu button:focus-visible { background:#eee; outline:none; }
+#bar-delete { color:#cf210f; }
+
+/* The black edge tab stays in reach while the calendar scrolls. */
+#notes {
+  --width:clamp(338px, 25vw, 530px);
+  position:fixed; z-index:7; right:0; top:50dvh;
+  transition:transform .22s cubic-bezier(.25,.75,.24,1);
+}
+#notes.open { transform:translateX(calc(-1 * var(--width))); }
+#note-toggle {
+  width:21px; height:clamp(82px,15svh,160px); right:0; position:absolute;
+  transform:translateY(-50%); background:#050505; color:white;
+}
+#note-toggle svg { width:15px; height:15px; stroke-width:1.6; }
+#note-toggle::before { content:""; position:absolute; inset:0 0 0 -7px; }
+#notes.open #note-toggle { z-index:1; right:auto; left:0; width:20px; }
+#notes.open #note-toggle svg { transform:rotate(180deg); }
+#notes:not(.open) #note-sheet { visibility:hidden; transition:visibility 0s .22s; }
+#note-sheet {
+  color:white; background:#050505; width:var(--width); height:min(74dvh,1000px);
+  transform:translateY(-50%); position:absolute; left:0; display:flex;
+  flex-direction:column; padding-inline:26px 18px; overscroll-behavior:contain;
+}
+.note-tools,.note-bottom { display:flex; align-items:center; gap:4px; flex:none; }
+.note-tools { height:62px; border-bottom:1px solid #333; }
+.note-tools h2 { font-size:19px; letter-spacing:-.035em; margin-right:auto; }
+.note-tools button { width:32px; height:32px; font-size:21px; border-radius:50%; padding-bottom:3px; }
+.note-tools output { min-width:22px; text-align:center; font-size:15px; font-variant-numeric:tabular-nums; }
+#note-underline { text-decoration:underline; text-underline-offset:2px; margin-left:7px; font-size:17px; }
+.note-tools button:hover { background:#292929; }
+.note-tools button[aria-pressed=true] { background:white; color:black; }
+#note-body {
+  flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  scrollbar-color:#777 transparent; padding:17px 0 24px; white-space:pre-wrap;
+  overflow-wrap:anywhere; outline:none; line-height:1.75; letter-spacing:-.02em;
+  text-underline-offset:.19em; caret-color:white;
+}
+#note-body::selection,#note-body *::selection { background:#dfff00; color:black; }
+#note-body[data-empty=true]:not(:focus)::before { content:attr(data-placeholder); color:#999; pointer-events:none; }
+.note-bottom { min-height:61px; border-top:1px solid #333; justify-content:space-between; }
+#note-status { color:#aaa; font-size:13px; }
+#note-event { font-size:14px; gap:4px; border:1px solid #888; border-radius:32px; height:34px; padding:0 13px; }
+#note-event:not(:disabled) { background:white; color:black; border-color:white; }
+#note-event:disabled { opacity:.54; }
+#note-warning { padding:0 0 14px; color:#ffd9ce; font-size:14px; }
+#note-warning button { margin-left:6px; text-decoration:underline; }
+@media(max-width:700px) {
+  #notes { --width:min(88vw,370px); }
+  #note-toggle { width:3.6vw; height:88px; }
+  #notes.open #note-toggle { width:20px; }
+  #note-sheet { padding-inline:24px 15px; height:80dvh; }
+}
+@media(prefers-reduced-motion:reduce) { #notes { transition:none; } }

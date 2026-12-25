@@ -67,3 +67,10 @@ export const limits = sqliteTable('limits', {
   count: integer('count').notNull(),
   expires: integer('expires').notNull(),
 });
+
+export const notepads = sqliteTable('notepads', {
+  owner: text('owner').primaryKey(),
+  content: text('content').notNull(),
+  size: integer('size').notNull(),
+  revision: integer('revision').notNull(),
+});

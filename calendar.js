@@ -128,7 +128,7 @@
         message(payload.op === 'undo' ? '실행을 취소했습니다.' : '다시 실행했습니다.');
       }
       if (payload.op === 'delete') message('일정을 삭제했습니다.', () => change({ op: 'undo' }));
-      if (moved) message('일정을 이동했습니다.', () => change({op:'undo'}));
+      if (moved) message(moved==='resize'?'일정 기간을 변경했습니다.':'일정을 이동했습니다.', () => change({op:'undo'}));
       if (moved || fromEditor || ['undo', 'redo'].includes(payload.op)) {
         if (data.start > dateKey(lastDay()) || data.end < dateKey(1)) {
           [year, month] = data.start.split('-').slice(0, 2).map(Number);
@@ -174,6 +174,7 @@
   const shown=e=>personMatch(e)&&(!filter||e.done===(filter==='done'));
   function updatePeople(data){
     directory=new Map(data.people.map(p=>[p.uid,p]));
+    if(uid&&uid!==data.uid){location.reload();return;}
     if(uid!==data.uid){
       uid=data.uid;
       try {selected=new Set(JSON.parse(localStorage.getItem('spreadCalendar.people.'+uid)||'[]'));} catch {selected.clear();}
@@ -527,36 +528,76 @@
       mark.style.setProperty('--text', !event.done && isDark(event.color) ? '#fff' : '#080808');
       mark.append(element('span','bar-title',event.name));
     }
-    if (event.mine) attachMove(mark,event,column);
+    mark.dataset.id=event.id;
+    mark.oncontextmenu=e=>barMenu(e,mark,event);
+    if (event.mine) attachMove(mark,event,resumes,continues);
+    if(span===0&&event.start!==event.end)mark.classList.add('fragment');
     function show() {
       tooltip.replaceChildren(document.createTextNode(event.name),
         signature(event,' · ' + period(event) + (event.done ? ' · 완료' : ' · 미완료')));
       tooltip.hidden = false;
       position(tooltip, mark);
     }
-    mark.onpointerenter = e => { if (e.pointerType === 'mouse' && !dragStart && !moving) show(); };
+    mark.onpointerenter = e => { if (e.pointerType === 'mouse' && !dragStart && !moving && !popup.open) show(); };
     mark.onfocus = () => { if (mark.matches(':focus-visible')) show(); };
     mark.onpointerleave = mark.onblur = hideTooltip;
     row.append(mark);
+    return mark;
   }
 
-  // Keep a captured pointer on the original segment as the preview crosses rows.
+  // Keep pointer capture on the original segment as the preview crosses weeks.
   let moving = null;
   const shiftedDate = (value, days) => {
     const d = new Date(value + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate()+days);
     return d.toISOString().slice(0,10);
   };
-  function attachMove(mark,event,column) {
+  const popup = $('#bar-menu');
+  function barMenu(e, mark, event) {
+    e.preventDefault();
+    stopMove();
+    hideTooltip();
+    const rect=mark.getBoundingClientRect();
+    const x=e.clientX||rect.left, y=e.clientY||rect.bottom;
+    const step=(mark.parentNode.clientWidth-mark.parentNode.querySelector('.day').offsetWidth)/6;
+    const span=Number(mark.style.getPropertyValue('--span'));
+    const start=shiftedDate(mark.parentNode.dataset.first,Number(mark.style.getPropertyValue('--col')));
+    const date=shiftedDate(start,Math.min(span,Math.max(0,Math.round((x-rect.left-(rect.width-span*step)/2)/step))));
+    const version=rev;
+    $('#bar-delete').hidden=!event.mine;
+    $('#bar-delete').onclick=()=>{popup.close();change({op:'delete',id:event.id,rev:version});};
+    $('#bar-create').onclick=()=>{popup.close();openEditor(date);};
+    popup.showModal();
+    popup.style.left=Math.max(6,Math.min(x,innerWidth-popup.offsetWidth-6))+'px';
+    popup.style.top=Math.max(6,Math.min(y,innerHeight-popup.offsetHeight-6))+'px';
+  }
+  popup.addEventListener('contextmenu',e=>{e.preventDefault();popup.close();});
+  popup.onkeydown=e=>{
+    if(['ArrowDown','ArrowUp'].includes(e.key)){
+      e.preventDefault();
+      const choices=$$('#bar-menu button:not([hidden])');
+      choices[(choices.indexOf(document.activeElement)+1)%choices.length].focus();
+    }
+  };
+  function attachMove(mark,event,resumes,continues) {
     mark.classList.add('movable');
+    if(event.start!==event.end){
+      for(const edge of ['start','end']){
+        if(edge==='start'?resumes:continues) continue;
+        const handle=element('span','grip '+edge);
+        handle.dataset.edge=edge;
+        handle.setAttribute('aria-hidden','true');
+        mark.append(handle);
+      }
+    }
     mark.addEventListener('pointerdown',e=>{
-      if (e.button !== 0 || !e.isPrimary || busy || moving) return;
-      const row = mark.parentNode;
-      const cell = row.querySelector('.day').getBoundingClientRect();
-      const cols = mobile.matches ? 5 : 10;
-      const step = (row.clientWidth-cell.width)/(cols-1);
-      const stride = calendar.children[1].offsetTop-calendar.children[0].offsetTop;
-      moving = {mark,event,cols,step,stride,dx:0,dy:0,delta:0,x:e.clientX,y:e.clientY,pointer:e.pointerId,active:false};
+      if(e.button!==0 || !e.isPrimary || busy || moving || e.ctrlKey) return;
+      const row=mark.parentNode;
+      const cell=row.querySelector('.day').getBoundingClientRect();
+      const step=(row.clientWidth-cell.width)/6;
+      const rows=$$('.week');
+      const stride=rows[1].offsetTop-rows[0].offsetTop;
+      moving={mark,event,step,stride,edge:e.target.dataset.edge,delta:0,x:e.clientX,y:e.clientY,pointer:e.pointerId,active:false};
       mark.setPointerCapture(e.pointerId);
     });
     mark.addEventListener('pointermove',e=>{
@@ -564,42 +605,74 @@
       const m=moving;
       const dx=e.clientX-m.x, dy=e.clientY-m.y;
       if (!m.active && Math.hypot(dx,dy)<6) return;
+      if(!m.active)notice.hidden=true;
       m.active=true;
-      mark.classList.add('holding');
-      const n=Math.round(dx/m.step)+m.cols*Math.round(dy/m.stride);
-      const start=shiftedDate(event.start,n),end=shiftedDate(event.end,n);
-      if (start<'1000-01-01'||end>'9999-12-31'||end.startsWith('+')) return;
-      m.delta=n;
-      mark.style.transform='translate3d('+dx+'px,'+dy+'px,0)';
-      tooltip.textContent=period({start,end})+'  ('+(n>0?'+':'')+n+'일)';
+      const delta=Math.round(dx/m.step)+7*Math.round(dy/m.stride);
+      let start=m.edge==='end'?event.start:shiftedDate(event.start,delta);
+      let end=m.edge==='start'?event.end:shiftedDate(event.end,delta);
+      if(start>end){if(m.edge==='start') start=end; else end=start;}
+      if(start<'1000-01-01'||end>'9999-12-31'||end.startsWith('+')) return;
+      if(m.edge){
+        if(start!==m.start||end!==m.end) previewRange(mark,start,end);
+      }else{
+        mark.classList.add('holding');
+        mark.style.transform='translate3d('+dx+'px,'+dy+'px,0)';
+      }
+      m.start=start; m.end=end;
+      tooltip.textContent=period({start,end});
       tooltip.hidden=false;
-      position(tooltip,mark);
-      for (const day of $$('.day')) day.classList.toggle('picking',day.dataset.date>=start&&day.dataset.date<=end);
+      position(tooltip,m.edge?{getBoundingClientRect:()=>new DOMRect(e.clientX,e.clientY,0,0)}:mark);
+      for(const day of $$('.day')) day.classList.toggle('picking',day.dataset.date>=start&&day.dataset.date<=end);
     });
     mark.addEventListener('pointerup',e=>{
       if (!moving || moving.pointer!==e.pointerId) return;
-      const {active,delta}=moving;
+      const {active,start,end,edge}=moving;
       stopMove();
-      if (active) {
-        mark.onclick = ev=>ev.preventDefault();
-        setTimeout(()=>{mark.onclick=()=>openEditor(event.start,event);},250);
-        if (delta) moveBy(event,delta);
-      }
+      if (!active) return;
+      const click=mark.onclick;
+      mark.onclick=ev=>ev.preventDefault();
+      setTimeout(()=>{mark.onclick=click;},220);
+      if(start && (start!==event.start||end!==event.end)) updateRange(event,start,end,edge);
     });
     mark.addEventListener('lostpointercapture',()=>{if(moving?.mark===mark)stopMove();});
-    mark.onkeydown = e=>{
-      if (e.shiftKey && ['ArrowLeft','ArrowRight'].includes(e.key)) {
-        e.preventDefault(); e.stopPropagation(); moveBy(event,e.key==='ArrowLeft'?-1:1);
+    mark.onkeydown=e=>{
+      if(e.shiftKey && ['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();e.stopPropagation();
+        const delta=e.key==='ArrowLeft'?-1:1;
+        updateRange(event,shiftedDate(event.start,delta),shiftedDate(event.end,delta));
       }
     };
   }
-  function moveBy(event,delta) {
+  function previewRange(mark,start,end){
+    for(const node of $$('.preview-range')) node.remove();
+    for(const node of $$('.mark')) if(node.dataset.id===mark.dataset.id) node.classList.add('resizing');
+    for (const row of $$('.week')){
+      const cells=[...row.querySelectorAll('.day')].filter(d=>d.dataset.date>=start && d.dataset.date<=end);
+      if(!cells.length)continue;
+      const preview=mark.cloneNode(true);
+      const col=Number(cells[0].style.getPropertyValue('--col'));
+      // Keep the preview clear of other entries whenever a lane is available.
+      const taken=new Set([...row.querySelectorAll('.mark:not(.resizing)')].filter(node=>{
+        const a=Number(node.style.getPropertyValue('--col'));
+        return a<col+cells.length && a+Number(node.style.getPropertyValue('--span'))>=col;
+      }).map(node=>Number(node.style.getPropertyValue('--lane'))));
+      if(taken.size===1) preview.style.setProperty('--lane',taken.has(0)?1:0);
+      preview.className='mark range preview-range'+(mark.classList.contains('completed')?' completed':'');
+      preview.setAttribute('aria-hidden','true');
+      preview.tabIndex=-1;
+      preview.style.setProperty('--col',cells[0].style.getPropertyValue('--col'));
+      preview.style.setProperty('--span',cells.length-1);
+      row.append(preview);
+    }
+  }
+  function updateRange(event,start,end,edge){
     const {name,color,done,memo,id}=event;
-    change({op:'edit',id,fields:{name,color,done,memo,start:shiftedDate(event.start,delta),
-      end:shiftedDate(event.end,delta)}},false,true);
+    change({op:'edit',id,fields:{name,color,done,memo,start,end}},false,edge?'resize':true);
   }
   function stopMove(){
     if (!moving) return;
+    for(const node of $$('.preview-range')) node.remove();
+    for(const node of $$('.resizing')) node.classList.remove('resizing');
     moving.mark.classList.remove('holding');
     moving.mark.style.transform='';
     moving=null;
@@ -646,15 +719,26 @@
   // Lay out each visible row independently. Overlapping ranges occupy separate lanes.
   function renderCalendar(items) {
     calendar.replaceChildren();
-    const columns = mobile.matches ? 5 : 10;
+    const columns = 7;
+    const offset=new Date(year,month-1,1).getDay();
+    const count=lastDay();
+    const weekdays=element('div','weekdays');
+    for(const name of '일월화수목금토') weekdays.append(element('span','',name));
+    calendar.append(weekdays);
+    calendar.style.setProperty('--rows',Math.max(5,Math.ceil((offset+count)/7)));
+    calendar.classList.toggle('six',offset+count>35);
     calendar.style.setProperty('--cols', columns);
     const today = localDate();
-    for (let first = 1; first <= 31; first += columns) {
+    for (let first = 1-offset; first <= count; first += columns) {
       const last = Math.min(first + columns - 1, lastDay());
       const row = element('div', 'week');
+      row.dataset.first=shiftedDate(dateKey(1),first-1);
+      const low=Math.max(1,first);
       const occupancy = Array.from({ length: columns }, () => new Set());
       const daily = Array(columns).fill(0);
-      for (let d = first; d <= last; d++) {
+      const perLane=matchMedia('(max-width:430px)').matches?2:3;
+      const groups=new Map();
+      for (let d = low; d <= last; d++) {
         const date = dateKey(d);
         const count = onDate(date).length;
         const title = year + '년 ' + month + '월 ' + d + '일';
@@ -672,12 +756,12 @@
         }
         row.append(day);
       }
-      const visible = items.filter(e => e.start <= dateKey(last) && e.end >= dateKey(first));
+      const visible = items.filter(e => e.start <= dateKey(last) && e.end >= dateKey(low));
       let lanes = 0;
       const extra = Array(columns).fill(0);
       for (const event of visible.filter(e => e.start !== e.end)) {
-        const resumes = event.start < dateKey(first), continues = event.end > dateKey(last);
-        const from = resumes ? first : dayNumber(event.start);
+        const resumes = event.start < dateKey(low), continues = event.end > dateKey(last);
+        const from = resumes ? low : dayNumber(event.start);
         const to = continues ? last : dayNumber(event.end);
         const cells = occupancy.slice(from - first, to - first + 1);
         let lane = 0;
@@ -693,14 +777,19 @@
       for (const event of visible.filter(e => e.start === e.end)) {
         const column = dayNumber(event.start) - first;
         const n = daily[column]++;
-        const lane = Math.max(-1, ...occupancy[column]) + 1 + Math.floor(n / 3);
+        const lane = Math.max(-1, ...occupancy[column]) + 1 + Math.floor(n / perLane);
         if (lane >= 2) { extra[column]++; continue; }
-        addMarker(row, event, column, lane, n % 3, 0, 0, false, false);
+        const dot=addMarker(row,event,column,lane,n%perLane,0,0,false,false);
+        const key=column+'-'+lane;
+        if(!groups.has(key))groups.set(key,[]);
+        const group=groups.get(key);
+        group.push(dot);
+        for(const item of group)item.style.setProperty('--dots',group.length);
         lanes = Math.max(lanes, lane + 1);
       }
       extra.forEach((n, i) => {
         if (!n) return;
-        const day = row.children[i];
+        const day = row.children[i+first-low];
         const more = button('more', n + '개 일정 더 보기', () => openDay(day.dataset.date, day));
         more.textContent = '+' + n;
         more.style.setProperty('--col', i);
@@ -981,6 +1070,10 @@
   }
   window.addEventListener('keydown', e => {
     if (moving) { if(e.key==='Escape') stopMove(); return; }
+    if (e.target.closest('#notes') || popup.open) return;
+    if(e.key==='Escape' && $('#notes').classList.contains('open') && !$('dialog[open]')){
+      $('#note-toggle').click();return;
+    }
     if (team.open || inbox.open || chooser.open || credentials.open) return;
     if (e.isComposing || e.altKey || e.target.matches('input,textarea,[contenteditable]')) return;
     if (e.ctrlKey || e.metaKey) {
@@ -1002,10 +1095,13 @@
   });
   window.addEventListener('resize', () => {
     hideTooltip();
+    if(moving) stopMove();
+    if(popup.open) popup.close();
     if (picker.open) position(picker, $('#month'));
     if (dayPanel.open) position(dayPanel, $$('.day')[dayNumber(selectedDate) - 1]);
   });
   mobile.addEventListener('change', render);
+  matchMedia('(max-width:430px)').addEventListener('change',render);
   window.addEventListener('scroll', hideTooltip);
   let total = 0, lastWheel = -Infinity, flippedAt = -Infinity, previous = 0;
   const canFlip = () => !listMode && !$('dialog[open]') && !dragStart && !moving && !busy;
@@ -1013,7 +1109,7 @@
     return direction < 0 ? scrollY <= 2 : scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
   }
   window.addEventListener('wheel', e => {
-    if (!canFlip() || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (e.target.closest("#notes") || !canFlip() || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     const now=performance.now(), dy=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?innerHeight:1);
     const gap=now-lastWheel;
     const reverse=dy*previous<0 && Math.abs(dy)>2;
@@ -1047,6 +1143,214 @@
     }
     touch = null;
   });
+  // A private scratchpad. Keep it independent of schedule polling and undo.
+  function initNotepad(){
+    const notes=$('#notes'), sheet=$('#note-sheet'), pad=$('#note-body');
+    const toggle=$('#note-toggle'), status=$('#note-status'), warning=$('#note-warning');
+    const underline=$('#note-underline'), toEvent=$('#note-event');
+    let noteRev=null, noteOwner='', size=16, dirty=false, saving=false, loading=false;
+    let saveTimer, selection, selectedText="", composing=false, conflict=false, scrollPosition=0;
+    function warn(text='',stale=false){
+      conflict=stale;
+      warning.hidden=!text;
+      $('#note-warning span').textContent=text;
+      $('#note-retry').hidden=stale;
+      $('#note-remote').hidden=!stale;
+    }
+    function setSize(value){
+      size=Math.min(30,Math.max(12,value));
+      pad.style.fontSize=size+'px';
+      $('#note-size').textContent=size;
+      $('#note-smaller').disabled=size===12;
+      $('#note-larger').disabled=size===30;
+    }
+    function readRuns(){
+      const runs=[];
+      function append(text,line){
+        if(!text)return;
+        const last=runs.at(-1);
+        if(last && last[1]===line)last[0]+=text;
+        else runs.push([text,line]);
+      }
+      function walk(parent,under=false){
+        let block=false;
+        for(const node of parent.childNodes){
+          const isBlock=node.nodeName==='DIV'||node.nodeName==='P';
+          if(block || (isBlock && node.previousSibling))append('\n',false);
+          block=isBlock;
+          if(node.nodeType===Node.TEXT_NODE)append(node.data,under);
+          else if(node.nodeName==='BR'){
+            if(node.nextSibling)append('\n',false);
+          }else walk(node,under || node.nodeName==='U'||node.style?.textDecorationLine==='underline');
+        }
+      }
+      walk(pad);
+      return runs;
+    }
+    function renderRuns(runs){
+      pad.replaceChildren();
+      for(const [text,line] of runs) pad.append(line?element('u','',text):document.createTextNode(text));
+      pad.dataset.empty=String(!runs.length);
+      selection=null;
+      selectedText="";
+      toEvent.disabled=true;
+      underline.setAttribute('aria-pressed','false');
+    }
+    async function noteAPI(data){
+      const body=data&&JSON.stringify(data);
+      const res=await fetch('/api/notepad',{cache:'no-store',signal:AbortSignal.timeout(12000),
+        ...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Spread-Calendar':'1'},
+          body,keepalive:new Blob([body]).size<60000}:{})});
+      if(res.status===401||res.status===403){clearSession();throw Error();}
+      const result=await res.json();
+      if(!res.ok)throw Object.assign(new Error(result.error),{status:res.status});
+      return result;
+    }
+    async function loadNote(){
+      if(loading||saving||dirty)return;
+      loading=true;
+      pad.contentEditable='false';
+      status.textContent='불러오는 중';
+      warn();
+      try{
+        const data=await noteAPI();
+        if(uid&&uid!==data.owner){clearSession();return;}
+        if(data.revision!==noteRev||noteOwner!==data.owner){
+          noteOwner=data.owner; noteRev=data.revision;
+          renderRuns(data.runs); setSize(data.size);
+        }
+        status.textContent='나만 볼 수 있어요';
+        pad.contentEditable='true';
+        if(notes.classList.contains('open')){
+          if(document.activeElement===toggle && !mobile.matches)pad.focus({preventScroll:true});
+          pad.scrollTop=scrollPosition;
+        }
+      }catch{
+        status.textContent='연결 끊김';
+        warn('메모를 불러오지 못했습니다.');
+      }finally{loading=false;}
+    }
+    function changed(){
+      if(loading||noteRev===null)return;
+      dirty=true;
+      pad.dataset.empty=String(!pad.textContent&&!pad.innerText.trim());
+      status.textContent='저장 중';
+      clearTimeout(saveTimer);
+      if(!composing&&!conflict)saveTimer=setTimeout(saveNote,380);
+    }
+    async function saveNote(){
+      if(!dirty||conflict||saving||loading||composing)return;
+      const runs=readRuns();
+      dirty=false; saving=true;
+      warn();
+      let ok=false;
+      try{
+        const data=await noteAPI({owner:noteOwner,size,runs,revision:noteRev});
+        noteRev=data.revision; ok=true;
+        if(!dirty)status.textContent='저장됨';
+      }catch(e){
+        dirty=true;
+        status.textContent='저장 안 됨';
+        warn(e.status?e.message:'저장하지 못했습니다. 연결을 확인해 주세요.',e.status===409);
+        if(!notes.classList.contains('open')) message('메모를 저장하지 못했습니다. 메모창을 확인해 주세요.');
+      }finally{
+        saving=false;
+        if(ok&&dirty)saveNote();
+      }
+    }
+    function showNote(open){
+      notes.classList.toggle('open',open);
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.title=open?'메모 접기':'메모 열기';
+      toggle.setAttribute('aria-label',toggle.title);
+      sheet.inert=!open;
+      if(open){
+        hideTooltip();
+        pad.scrollTop=scrollPosition;
+        loadNote();
+      }else{
+        const selected=window.getSelection();
+        if(pad.contains(selected.anchorNode))selected.removeAllRanges();
+        selection=null;
+        selectedText='';
+        toEvent.disabled=true;
+        underline.setAttribute('aria-pressed','false');
+        scrollPosition=pad.scrollTop;
+        saveNote();
+        toggle.focus({preventScroll:true});
+      }
+    }
+    toggle.onclick=()=>showNote(!notes.classList.contains('open'));
+    $('#note-retry').onclick=()=>dirty?saveNote():loadNote();
+    $('#note-remote').onclick=()=>{
+      if(confirm('현재 창의 미저장 내용을 버리고 최신 메모를 불러올까요? 필요한 내용을 미리 복사해 주세요.')){
+        dirty=false;noteRev=null;loadNote();
+      }
+    };
+    pad.oninput=changed;
+    pad.oncompositionstart=()=>{composing=true;};
+    pad.oncompositionend=()=>{composing=false;changed();};
+    pad.onpaste=e=>{
+      e.preventDefault();
+      document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
+    };
+    pad.ondrop=e=>e.preventDefault();
+    pad.onbeforeinput=e=>{
+      if(e.inputType.startsWith('format')&&e.inputType!=='formatUnderline')e.preventDefault();
+    };
+    function remember(){
+      const s=window.getSelection();
+      if(!s.rangeCount||!pad.contains(s.anchorNode)||!pad.contains(s.focusNode))return;
+      selection=s.getRangeAt(0).cloneRange();
+      selectedText=s.toString().trim();
+      toEvent.disabled=!selectedText;
+      underline.setAttribute('aria-pressed',String(document.queryCommandState('underline')));
+    }
+    document.addEventListener('selectionchange',()=>{if(!sheet.inert)remember();});
+    for(const control of $$('#note-sheet button'))control.onmousedown=e=>e.preventDefault();
+    function format(){
+      if(pad.contentEditable!=='true')return;
+      pad.focus({preventScroll:true});
+      if(selection&&pad.contains(selection.commonAncestorContainer)){
+        const s=window.getSelection();
+        s.removeAllRanges();s.addRange(selection);
+      }
+      document.execCommand('underline');
+      remember();
+    }
+    underline.onclick=format;
+    for(const [selector,delta] of [['#note-smaller',-1],['#note-larger',1]]){
+      $(selector).onclick=()=>{
+        if(!loading && noteRev!==null){setSize(size+delta);changed();}
+      };
+    }
+    toEvent.onclick=()=>{
+      const text=selectedText;
+      if(!text)return;
+      showNote(false);
+      openEditor(defaultDate());
+      const [title,...rest]=text.split(/\r?\n/);
+      const detail=[title.slice(120),...rest].join('\n').trim();
+      $('#name').value=title.slice(0,120);
+      $('#memo').value=detail.slice(0,3000);
+      if(detail.length>3000){
+        $('#form-error').hidden=false;
+        $('#form-error').textContent='긴 내용은 일부만 옮겼습니다. 원문은 내 메모에 남아 있습니다.';
+      }
+    };
+    notes.addEventListener('keydown',e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'){e.preventDefault();showNote(false);}
+      if((e.ctrlKey||e.metaKey)&&e.code==='KeyU'){e.preventDefault();format();}
+    });
+    window.addEventListener('online',()=>{if(dirty)saveNote();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNote();});
+    window.addEventListener('pagehide',()=>{saveNote();});
+    window.addEventListener('beforeunload',e=>{
+      if((dirty||saving)&&pad.isConnected){e.preventDefault();e.returnValue=true;}
+    });
+  }
+  initNotepad();
   let today = localDate();
   function tick() {
     if (today !== localDate()) { today = localDate(); render(); }
