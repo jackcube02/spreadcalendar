@@ -33,10 +33,10 @@ export default function Gate() {
   }
   return <section className="gate">
     <form onSubmit={submit} className="login-card" method="post" action="/api/auth">
-      <h1>spreadcalendar</h1>
+      <h1 className="login-brand">spreadCalendar<span className="dots" aria-hidden="true"><i/><i/><i/></span></h1>
       <input name="login" autoComplete="username" aria-label="아이디" placeholder="id" autoCapitalize="none" spellCheck={false} maxLength={32} required/>
       <input name="password" autoComplete={token?'new-password':'current-password'} aria-label="비밀번호" type="password" placeholder="password" maxLength={128} required/>
-      <button type="submit" disabled={busy}>{busy?'처리 중':setup?'관리자 등록':token?'회원가입':'로그인'}</button>
+      <button className="pill primary" type="submit" disabled={busy}>{busy?'처리 중':setup?'관리자 등록':token?'회원가입':'로그인'}</button>
       {error?<p role="alert">{error}</p>:token?<p>아이디는 영문·숫자 등 3~32자<br/>비밀번호는 10자 이상 입력해 주세요.</p>:null}
       {token && <a href="/?login=1">로그인으로 돌아가기</a>}
     </form>
