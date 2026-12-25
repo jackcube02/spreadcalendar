@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798135603897,
+      "tag": "0000_outgoing_cassandra_nova",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798137149567,
+      "tag": "0001_cultured_maximus",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798138464731,
+      "tag": "0002_dry_arclight",
+      "breakpoints": true
+    }
+  ]
+}

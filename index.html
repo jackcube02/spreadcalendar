@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>spreadCalendar</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='9' cy='9' r='8' fill='%23ff210e'/%3E%3Ccircle cx='27' cy='9' r='8' fill='%231934ff'/%3E%3Crect x='1' y='19' width='34' height='16' rx='8' fill='%23c6fa00'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://use.typekit.net/tic8dfh.css">
+  <link rel="stylesheet" href="./calendar.css">
+  <script defer src="./calendar.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.4 2.4 0 0 0 4 0M12 1v2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="people-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.7"/><path d="M2 20v-1a7 5.5 0 0 1 14 0v1M15 4.6a3.5 3.5 0 0 1 0 6.8M17 14c3 .3 5 2 5 5v1" stroke-linecap="round"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M3 22v-2a9 7 0 0 1 18 0v2"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m17 2-10 10 10 10"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h14M8 12h14M8 19h14M2 5h2M2 12h2M2 19h2"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v8M14 9v8"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <div class="navigation">
+        <h1><button id="month" aria-label="연도와 월 선택" aria-haspopup="dialog"></button></h1>
+        <button class="icon-btn prev" aria-label="이전 달" title="이전 달 (← ↑)"><svg><use href="#arrow"/></svg></button>
+        <button class="icon-btn next" aria-label="다음 달" title="다음 달 (→ ↓)"><svg><use href="#arrow"/></svg></button>
+        <button class="pill today-btn">오늘</button>
+      </div>
+      <div class="actions">
+        <button id="filter-people" aria-label="참여자 필터" aria-haspopup="dialog"><svg><use href="#people-icon"/></svg><span>전체</span><b hidden></b></button>
+        <button id="alerts" aria-label="댓글 알림" title="댓글 알림"><svg><use href="#bell"/></svg><b hidden></b></button>
+        <button id="profile" aria-label="내 계정"><i></i><span></span></button>
+        <button id="view"><svg><use href="#list"/></svg><span>목록</span></button>
+        <button class="pill primary" id="add" title="일정 추가 (N)" aria-label="일정 추가"><svg><use href="#plus"/></svg><span>일정 추가</span></button>
+      </div>
+    </header>
+    <section id="calendar" aria-label="월간 달력"></section>
+    <section id="agenda" aria-label="월간 일정 목록" hidden></section>
+    <div class="filters" role="group" aria-label="완료 여부로 보기">
+      <button data-status="open" title="남은 일정만 보기">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>남은 일정 <b></b>
+      </button>
+      <button data-status="done" title="완료만 보기">
+        <span class="swatch completed" aria-hidden="true"><svg><use href="#check"/></svg></span>완료 <b></b>
+      </button>
+    </div>
+  </main>
+  <dialog id="participants" aria-label="참여자 필터">
+    <div class="dialog-head"><h2>참여자</h2><button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button></div>
+    <div class="shortcuts"><button class="pill" id="everyone">전체</button><button class="pill" id="only-me">내 일정만</button></div>
+    <div id="choices"></div>
+  </dialog>
+  <dialog id="credentials" aria-label="로그인 설정">
+    <div class="dialog-head"><h2>로그인 설정</h2><button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button></div>
+    <form id="credentials-form" method="post" action="/api/auth">
+      <label>아이디<input class="field" name="login" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" placeholder="영문, 숫자, 점, 밑줄, 하이픈"></label>
+      <label id="old-password">현재 비밀번호<input class="field" name="previous" type="password" autocomplete="current-password"></label>
+      <label>새 비밀번호<input class="field" type="password" name="password" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="10자 이상"></label>
+      <p role="alert"></p><button class="primary pill">저장</button>
+    </form>
+  </dialog>
+  <dialog id="account" aria-label="내 계정">
+    <div class="dialog-head">
+      <h2>spreadCalendar</h2>
+      <button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button>
+    </div>
+    <strong id="user"></strong>
+    <form id="profile-form">
+      <label>닉네임<input class="field" required id="nickname" maxlength="24" autocomplete="off"></label>
+      <fieldset><legend>내 아이콘</legend><div id="icons"></div></fieldset>
+      <div class="avatar-edit">
+        <div id="avatar-preview"></div>
+        <input id="symbol" class="field" placeholder="이모지 또는 기호" aria-label="이모지 또는 기호" autocomplete="off" maxlength="128">
+        <button type="button" class="pill" id="choose-file">사진 선택</button>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" id="file" hidden>
+      </div>
+      <div class="pair">
+        <button id="manage" type="button" class="pill" hidden>참여자 관리</button>
+        <button class="pill primary">저장</button>
+      </div>
+      <p role="alert"></p>
+    </form>
+    <p id="sync" role="status">연결 중</p>
+    <div class="history-actions">
+      <button id="undo" class="pill">실행 취소</button>
+      <button id="redo" class="pill">다시 실행</button>
+    </div>
+    <div class="pair"><button id="configure">로그인 설정</button><button id="logout">로그아웃</button></div>
+  </dialog>
+  <dialog id="team" aria-label="참여자 관리">
+    <div class="dialog-head"><h2>참여자 관리</h2>
+      <button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button>
+    </div>
+    <form id="invitation" class="pair">
+
+      <button class="primary pill">초대 링크 생성</button>
+    </form>
+    <p class="hint">링크를 처음 사용한 한 사람만 가입할 수 있습니다. 유효 시간은 48시간입니다.</p>
+    <div id="link-result" hidden>
+      <div class="pair"><input class="field" readonly aria-label="초대 링크"><button id="copy" class="pill">복사</button></div>
+      <p class="hint">링크를 복사해 해당 직원에게 전달해 주세요.</p>
+    </div>
+    <div id="people"></div>
+    <div id="pending"></div>
+    <p role="alert"></p>
+  </dialog>
+  <dialog id="inbox" aria-label="댓글 알림">
+    <div class="dialog-head"><h2>댓글 알림</h2>
+      <button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button>
+    </div>
+    <button id="read-all" hidden>모두 읽음</button><div id="feed"></div>
+    <p role="alert"></p>
+  </dialog>
+  <dialog id="picker" aria-label="연도와 월 선택">
+    <div class="pick-head">
+      <button class="icon-btn prev" aria-label="이전 해"><svg><use href="#arrow"/></svg></button>
+      <strong></strong>
+      <button class="icon-btn next" aria-label="다음 해"><svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="months"></div>
+  </dialog>
+  <dialog id="day" aria-labelledby="date-title">
+    <div class="dialog-head">
+      <h2 id="date-title"></h2>
+      <button class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button>
+    </div>
+    <div id="tasks"></div>
+    <button class="pill primary" id="day-add"><svg><use href="#plus"/></svg>일정 추가</button>
+  </dialog>
+  <dialog id="editor" aria-labelledby="form-title">
+    <form id="event-form">
+      <div class="dialog-head">
+        <h2 id="form-title">일정 추가</h2>
+        <button type="button" class="icon-btn close" aria-label="닫기"><svg><use href="#plus"/></svg></button>
+      </div>
+      <div id="author" hidden></div>
+      <div id="form-error" role="alert" hidden></div>
+      <input type="text" id="name" required maxlength="120" autocomplete="off" placeholder="일정 제목" aria-label="일정 제목" autofocus>
+      <div class="dates">
+        <label>시작일<input type="date" id="start" required min="1000-01-01" max="9999-12-31"></label>
+        <label>종료일<input type="date" id="end" required min="1000-01-01" max="9999-12-31"></label>
+      </div>
+      <section id="date-menu" hidden>
+        <div class="pair"><button type="button" id="earlier" aria-label="이전 달"><svg><use href="#arrow"/></svg></button>
+        <strong></strong><button type="button" class="next" id="later" aria-label="다음 달"><svg><use href="#arrow"/></svg></button></div>
+        <div id="date-cells"></div>
+      </section>
+      <fieldset id="palette">
+        <legend>색상</legend>
+        <div id="colors"></div>
+        <div class="custom-color"><input type="color" id="spectrum" aria-label="색상 선택">
+          <button id="use-rgb" type="button" aria-pressed="false">RGB</button>
+          <label>R<input type="number" id="red" min="0" max="255" inputmode="numeric"></label>
+          <label>G<input type="number" id="green" min="0" max="255" inputmode="numeric"></label>
+          <label>B<input type="number" id="blue" min="0" max="255" inputmode="numeric"></label>
+        </div>
+      </fieldset>
+      <label id="memo-label">메모<textarea id="memo" class="field" maxlength="3000" rows="2" placeholder="일정에 남길 메모"></textarea></label>
+      <label class="complete-label"><input type="checkbox" id="completed">완료</label>
+      <div class="form-actions">
+        <button type="button" id="remove"><svg><use href="#trash"/></svg>삭제</button>
+        <button class="pill primary" id="save">추가</button>
+      </div>
+    </form>
+    <section id="thread" hidden>
+      <strong>댓글 <span id="comment-count"></span></strong>
+      <div id="comments"></div>
+      <form id="comment-form" class="pair">
+        <textarea class="field" required maxlength="1000" rows="1" aria-label="댓글" placeholder="댓글을 남겨 주세요"></textarea>
+        <button class="pill primary">등록</button>
+      </form>
+      <p role="alert"></p>
+    </section>
+  </dialog>
+  <div id="tooltip" role="tooltip" hidden></div>
+  <div id="notice" role="status" hidden><span></span><button hidden>실행 취소</button></div>
+</body>
+</html>
